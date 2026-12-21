@@ -16,8 +16,10 @@ $config = "$root\Config\DefaultEngine.ini"
 $map = "$root\Content\TALab\Maps\L_MaterialLab.umap"
 $basic = '/Engine/Maps/Templates/Template_Default'
 $lab = '/Game/TALab/Maps/L_MaterialLab'
+$study = '/Game/TALab/01_VisualDesign/L_ValueStudy'
+$studyFile = "$root\Content\TALab\01_VisualDesign\L_ValueStudy.umap"
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-foreach ($file in @($editor, $build, "$template\TP_Blank.uproject", "$root\Scripts\create_lab.py")) {
+foreach ($file in @($editor, $build, "$template\TP_Blank.uproject", "$root\Scripts\create_lab.py", "$root\Scripts\create_value_study.py")) {
     if (!(Test-Path -LiteralPath $file)) { throw "Missing file: $file" }
 }
 if (Test-Path -LiteralPath $project) {
@@ -75,6 +77,18 @@ if (!(Test-Path -LiteralPath $map)) {
     foreach ($key in 'GameDefaultMap','EditorStartupMap') {
         $ini = $ini.Replace("$key=$basic", "$key=$lab")
     }
+    [IO.File]::WriteAllText($config, $ini, $utf8)
+}
+if (!(Test-Path -LiteralPath $studyFile)) {
+    $log = "$root\Saved\SetupValueStudy.log"
+    [void][IO.Directory]::CreateDirectory("$root\Saved")
+    & $editor $project "-ExecutePythonScript=$root\Scripts\create_value_study.py" "-abslog=$log" -nullrhi -unattended -NoSplash -NoP4 -nosound
+    if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $studyFile) -or !(Select-String -LiteralPath $log -SimpleMatch 'LogPython: VS_CREATED' -Quiet)) {
+        throw "Check $log. If the study is incomplete, retry in a clean clone."
+    }
+    # Only switch the starter map when adding the lesson. Preserve custom startup maps.
+    $ini = [IO.File]::ReadAllText($config)
+    $ini = $ini.Replace("EditorStartupMap=$lab", "EditorStartupMap=$study")
     [IO.File]::WriteAllText($config, $ini, $utf8)
 }
 Write-Host "Ready: $project"

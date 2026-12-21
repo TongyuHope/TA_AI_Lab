@@ -2,6 +2,16 @@
 
 UE 5.8 的 C++、Python 与 AI 辅助技术美术练习。这个公开仓库只同步代码和 Markdown 文档。地图、材质、蓝图、贴图、工程配置和编译产物都保存在每台电脑本地。
 
+## 现在从这里开始
+
+[学习路线](Docs/Roadmap.md) · [讲义](Docs/01_VisualDesign/Lesson01.md) · [学习记录](Docs/01_VisualDesign/Journal.md) · [换电脑继续](Docs/Sync.md)
+
+**第 1 课 · [黑白灰与视觉重心](Docs/01_VisualDesign/Lesson01.md)**
+
+打开 `L_ValueStudy`，点击播放，看两秒就移开视线。在[学习记录](Docs/01_VisualDesign/Journal.md)写下视线先后落在哪里。第一次只需 10 分钟。
+
+换了电脑，先看[学习记录的续学位置](Docs/01_VisualDesign/Journal.md)，再按[多设备同步说明](Docs/Sync.md)恢复构图。关卡初始状态可从代码重新生成，笔记和构图快照都能用 Git 传递。
+
 ## 在新电脑上开始
 
 准备 Windows、Git、Visual Studio 2022 的 C++ 游戏开发工具链，以及带有空白 C++ 模板的 UE 5.8。打开 PowerShell，将最后一行的路径换成本机 UE 5.8 安装目录。
@@ -12,15 +22,16 @@ cd TA_AI_Lab
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Setup-Lab.ps1 -EngineRoot "E:\UE_5.8"
 ```
 
-脚本生成本地工程和 VS 解决方案，编译编辑器模块，并调用 UE 用内置基础形状重建下面的实验关卡。完成后打开 `TA_AI_Lab.uproject`。已有实验关卡时会跳过资产生成。其他电脑上手工修改的资产不会随 Git 同步。
+脚本生成本地工程和 VS 解决方案，编译编辑器模块，用 UE 内置形状分别生成材质实验和灰阶构图关卡。完成后打开 `TA_AI_Lab.uproject`。第一次加载时请等着色器编译完成。已存在的关卡会单独跳过。
 
-在已经配置好的电脑上，用 `git pull --ff-only` 获取更新。详见[多设备学习与提交说明](Docs/Sync.md)。
+**已有旧版工程**时，先关闭本项目的编辑器，在项目根目录执行 `git pull --ff-only`。如果还没有 `L_ValueStudy`，再执行上面最后一条 PowerShell 命令，无需重新克隆。
 
-## 实验环境
+## 关卡索引
 
-用 UE 5.8 打开 `TA_AI_Lab.uproject`。默认关卡为 `/Game/TALab/Maps/L_MaterialLab`。第一次加载时请等着色器编译完成。可按 G 切换游戏视图，隐藏编辑器图标。
+- 本课从 `/Game/TALab/01_VisualDesign/L_ValueStudy` 开始。默认编辑器启动关卡指向这里，自定义的启动关卡会保留。
+- 下面两项材质练习在 `/Game/TALab/Maps/L_MaterialLab` 中进行。可按 G 隐藏编辑器图标。
 
-## 实验 01 · 金属度与粗糙度
+## 材质练习 A · 金属度与粗糙度
 
 先在同一镜头和光照下横向观察高光的大小、边缘和亮度，再纵向对比同一列的两个球。相机移动时，反射又有什么变化？
 
@@ -35,7 +46,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Scripts\Setup-Lab.ps1 
 2. 只把 Roughness 调到 0.85，观察前排左二的高光变化。保持光照和镜头不变。
 3. 运行下面的脚本核实参数，再将数值改回 0.25。想长期保留新效果时，可先复制关卡和材质实例，再把副本指定给对应的球。
 
-## 实验 02 · 用 AI 检查参数
+## 材质练习 B · 用 AI 检查参数
 
 打开输出日志，选择 **Python** 输入模式，运行以下单行代码。
 
