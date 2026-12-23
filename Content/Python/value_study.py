@@ -11,6 +11,9 @@ LEVEL = ROOT + "/L_ValueStudy.L_ValueStudy"
 SHAPES = {f"/Engine/BasicShapes/{s}.{s}": s for s in ("Cube", "Sphere", "Cone", "Cylinder")}
 TONES = {f"{ROOT}/Materials/MI_{s}.MI_{s}": s for s in ("Ink", "Ash", "Chalk")}
 MAX_BYTES = 64 * 1024
+BRIDGE_FOLDER = "ValueStudy/Bridge"
+BRIDGE_TAG = "TA_ValueStudy_Bridge"
+BRIDGE_PART = re.compile(r"Bridge_(Deck|Rope|Tie|Post|Cap)_[0-9]{2}")
 
 
 def _path(name):
@@ -36,6 +39,9 @@ def _scene():
         label = actor.get_actor_label()
         if not re.fullmatch(r"[A-Za-z0-9_]+", label) or label in actors:
             raise ValueError(f"实验对象需要唯一的英文、数字或下划线名称，请检查 {label}。")
+        if BRIDGE_PART.fullmatch(label) and (str(actor.get_folder_path()) != BRIDGE_FOLDER
+                                            or not actor.actor_has_tag(BRIDGE_TAG)):
+            raise ValueError(f"{label} 与课程桥梁名称冲突，请检查目录和标签。")
         if actor.get_attach_parent_actor() or actor.get_attached_actors():
             raise ValueError(f"{label} 存在附着关系，请先恢复为独立对象。")
         actors[label] = actor
@@ -64,15 +70,18 @@ def _validate(rows, actors):
         if not isinstance(row, list) or len(row) != 12:
             raise ValueError("每个对象需要 12 个字段。")
         label, shape, tone, *values = row
-        if not isinstance(label, str) or label not in actors or label in seen:
+        if not isinstance(label, str) or label in seen or (label not in actors and not BRIDGE_PART.fullmatch(label)):
             raise ValueError(f"对象 {label} 缺失或重复，请检查是否新增、删除或改名。")
-        if shape != _row(label, actors[label])[1] or tone not in TONES.values():
+        if BRIDGE_PART.fullmatch(label) and shape != "Cube":
+            raise ValueError(f"{label} 必须使用基础立方体。")
+        if (label in actors and shape != _row(label, actors[label])[1]) or tone not in TONES.values():
             raise ValueError(f"{label} 形状不同或明度档位无效。")
         if not all(type(n) in (int, float) and abs(n) <= 1e6 for n in values):
             raise ValueError(f"{label} 的变换数值无效或超出实验范围。")
         seen.add(label)
-    if seen != set(actors):
-        raise ValueError(f"快照中缺少对象，请检查是否新增或改名。{sorted(actors.keys() - seen)}")
+    missing = [key for key in actors.keys() - seen if not BRIDGE_PART.fullmatch(key)]
+    if missing:
+        raise ValueError(f"快照中缺少对象，请检查是否新增或改名。{sorted(missing)}")
 
 
 def capture(name):
@@ -108,14 +117,40 @@ def _read(name, actors):
     return rows
 
 
-def restore(name):
-    """仅还原已存在的实验对象。在编辑器中可整体撤销，关卡由用户决定是否保存。"""
+def _sync_bridge(actors, rows):
+    """仅增减本课生成的桥段，旧快照不需要预先放置桥梁。"""
+    target = {row[0] for row in rows if BRIDGE_PART.fullmatch(row[0])}
+    current = {key for key in actors if BRIDGE_PART.fullmatch(key)}
+    if target == current:
+        return
+    editor = ue.get_editor_subsystem(ue.EditorActorSubsystem)
+    cube = ue.load_asset("/Engine/BasicShapes/Cube")
+    for label in sorted(target - current):
+        actor = editor.spawn_actor_from_object(cube, ue.Vector(), ue.Rotator())
+        if not actor:
+            raise RuntimeError(f"无法创建 {label}。")
+        actor.set_actor_label(label)
+        actor.set_folder_path(BRIDGE_FOLDER)
+        actor.set_editor_property("tags", [ue.Name(BRIDGE_TAG)])
+        actor.static_mesh_component.set_collision_enabled(ue.CollisionEnabled.NO_COLLISION)
+        actor.static_mesh_component.set_editor_property("cast_shadow", False)
+        actors[label] = actor
+    for label in current - target:
+        if not editor.destroy_actor(actors[label]):
+            raise RuntimeError(f"无法移除桥段 {label}。")
+
+
+def restore(name, *, bridge=True):
+    """还原构图。用 bridge=False 对照无桥效果。可整体撤销，不自动保存关卡。"""
     actors = _scene()
     rows = _read(name, actors)
+    if not bridge:
+        rows = [row for row in rows if not BRIDGE_PART.fullmatch(row[0])]
     tones = {tone: ue.load_asset(asset) for asset, tone in TONES.items()}
     if not all(tones.values()):
         raise ValueError("缺少课程明度材质，请检查本地实验环境。")
     with ue.ScopedEditorTransaction("Restore value study " + name):
+        _sync_bridge(actors, rows)
         for label, _, tone, x, y, z, roll, pitch, yaw, sx, sy, sz in rows:
             actor = actors[label]
             mesh = actor.static_mesh_component
@@ -129,22 +164,25 @@ def restore(name):
 
 
 def traveler(factor):
-    """按初始身高调整旅人，固定原稿中双脚的落点。重复执行不会累乘。"""
+    """按初始身高调整旅人，保持当前站位和朝向。重复执行不会累乘。"""
     if type(factor) not in (int, float) or not 0.25 <= factor <= 2:
         raise ValueError("请输入 0.25 至 2 之间的比例。")
     actors = _scene()
-    rows = _read("baseline", actors)
-    # On the ledge at image-plane (500, 627), depth scale 1.25.
-    pivot = ue.Vector(1000, -375, 378.75)
+    # The two leg centers are 19 image units above the ledge in the original pose.
+    left, right = actors["Traveler_Leg_L"], actors["Traveler_Leg_R"]
+    current = left.get_actor_scale3d().z / (41 * 1.25 / 100)
+    if current <= 0:
+        raise ValueError("旅人腿部比例异常，请先还原构图。")
+    pivot = (left.get_actor_location() + right.get_actor_location()) * 0.5
+    pivot -= ue.Vector(0, 0, 19 * 1.25 * current)
+    ratio = factor / current
     with ue.ScopedEditorTransaction("Resize traveler"):
-        for label, _, _, x, y, z, roll, pitch, yaw, sx, sy, sz in rows:
+        for label, actor in actors.items():
             if not label.startswith("Traveler_"):
                 continue
-            actor = actors[label]
             actor.modify()
             actor.static_mesh_component.modify()
-            pos = pivot + (ue.Vector(x, y, z) - pivot) * factor
-            rot = ue.Rotator(roll=roll, pitch=pitch, yaw=yaw)
-            actor.set_actor_location_and_rotation(pos, rot, False, True)
-            actor.set_actor_scale3d(ue.Vector(sx, sy, sz) * factor)
+            pos = pivot + (actor.get_actor_location() - pivot) * ratio
+            actor.set_actor_location(pos, False, True)
+            actor.set_actor_scale3d(actor.get_actor_scale3d() * ratio)
     ue.log(f"旅人已调整至初始身高的 {factor:.0%}。可按 Ctrl+Z 撤销。")
